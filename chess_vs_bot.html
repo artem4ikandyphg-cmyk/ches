@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Chess — играй против компьютера</title>
+<style>
+:root{--bg:#17191c;--panel:#22262b;--panel2:#2b3036;--text:#eceee9;--muted:#a9b0b7;--accent:#8ab66b;--light:#eeeed2;--dark:#769656;--select:#f6f669;--last:rgba(246,246,105,.42)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 system-ui,-apple-system,Segoe UI,sans-serif}
+.app{max-width:1180px;margin:0 auto;padding:24px;display:grid;grid-template-columns:minmax(320px,680px) minmax(270px,1fr);gap:24px;align-items:start}
+header{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;margin-bottom:2px}
+.logo{font-size:25px;font-weight:800;letter-spacing:.3px}.logo span{color:var(--accent)}.sub{color:var(--muted);font-size:13px}
+.game{width:100%}.player{display:flex;align-items:center;justify-content:space-between;background:var(--panel);padding:11px 14px;border-radius:9px;margin:0 0 9px}.player.bottom{margin:9px 0 0}.player-name{font-weight:650}.clock{font-variant-numeric:tabular-nums;font-size:20px;font-weight:750;background:#111316;padding:5px 12px;border-radius:6px;min-width:76px;text-align:center}.clock.active{background:#e8e8e8;color:#202020}
+.board-wrap{position:relative;width:100%;aspect-ratio:1}.board{display:grid;grid-template-columns:repeat(8,1fr);grid-template-rows:repeat(8,1fr);width:100%;height:100%;overflow:hidden;border-radius:4px;box-shadow:0 12px 35px #0005;touch-action:manipulation}
+.square{position:relative;display:flex;align-items:center;justify-content:center;cursor:pointer;user-select:none;min-width:0;min-height:0}.light{background:var(--light)}.dark{background:var(--dark)}.square.selected{background:var(--select)!important}.square.last{background-image:linear-gradient(var(--last),var(--last))}.square.legal:after{content:"";position:absolute;width:25%;height:25%;border-radius:50%;background:#17201445}.square.capture:after{content:"";position:absolute;inset:4%;border:5px solid #17201455;border-radius:50%}
+.piece{font-family:"Arial Unicode MS","DejaVu Sans",serif;font-size:clamp(28px,6.6vw,66px);line-height:1;z-index:2;cursor:grab;text-shadow:0 1px 1px #0002}.piece.white{color:#fff;text-shadow:0 2px 2px #333,0 0 2px #333}.piece.black{color:#202020;text-shadow:0 1px 1px #fff6}
+.coord{position:absolute;font-size:10px;font-weight:700;z-index:3;pointer-events:none}.coord.file{right:4px;bottom:2px}.coord.rank{left:4px;top:2px}.light .coord{color:var(--dark)}.dark .coord{color:var(--light)}
+.panel{background:var(--panel);border-radius:12px;padding:17px}.panel h2{font-size:18px;margin:0 0 14px}.row{display:flex;gap:8px;align-items:center}.row>*{flex:1}
+button,select{border:0;border-radius:7px;background:var(--panel2);color:var(--text);padding:10px 12px;font:inherit;cursor:pointer}button:hover{filter:brightness(1.15)}button.primary{background:var(--accent);color:#15200f;font-weight:750}button:disabled{opacity:.4;cursor:not-allowed}
+.controls{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}.controls button{white-space:nowrap}
+label{display:block;color:var(--muted);font-size:12px;margin:13px 0 5px}select{width:100%}
+.status{background:#171a1d;border-radius:8px;padding:12px;margin:0 0 13px;font-weight:650}.status small{display:block;color:var(--muted);font-weight:400;margin-top:3px}
+.moves{height:260px;overflow:auto;background:#191c20;border-radius:8px;padding:8px;margin-top:8px;font-variant-numeric:tabular-nums}.move-row{display:grid;grid-template-columns:32px 1fr 1fr;padding:5px 7px;border-radius:5px}.move-row:nth-child(even){background:#ffffff08}.move-no{color:var(--muted)}.move-current{background:#526b3e!important}
+.note{font-size:12px;color:var(--muted);margin-top:12px}.thinking{color:var(--accent);font-size:13px;min-height:20px;margin-top:8px}
+@media(max-width:800px){.app{grid-template-columns:1fr;padding:13px;gap:15px}.app header{margin-bottom:0}.panel{padding:14px}.moves{height:170px}.piece{font-size:clamp(30px,10vw,62px)}}
+</style>
+</head>
+<body>
+<div class="app">
+<header><div><div class="logo">♟ <span>CHESS</span></div><div class="sub">Твоя шахматная площадка</div></div><div class="sub">Версия 1.0</div></header>
+<main class="game">
+  <div class="player"><span class="player-name" id="topName">Компьютер · чёрные</span><span class="clock" id="blackClock">10:00</span></div>
+  <div class="board-wrap"><div class="board" id="board" aria-label="Шахматная доска"></div></div>
+  <div class="player bottom"><span class="player-name" id="bottomName">Ты · белые</span><span class="clock active" id="whiteClock">10:00</span></div>
+</main>
+<aside class="panel">
+  <div class="status" id="status">Твой ход <small>Ты играешь белыми</small></div>
+  <div class="row"><button class="primary" id="newGame">Новая игра</button><button id="flip">↻ Перевернуть</button></div>
+  <label for="level">Сложность бота</label>
+  <select id="level"><option value="1">Лёгкая</option><option value="2" selected>Обычная</option><option value="3">Сложная</option></select>
+  <label for="color">Играть за</label>
+  <select id="color"><option value="w">Белых</option><option value="b">Чёрных</option></select>
+  <label for="time">Контроль времени</label>
+  <select id="time"><option value="0">Без таймера</option><option value="180">3 минуты</option><option value="300">5 минут</option><option value="600" selected>10 минут</option><option value="900">15 минут</option></select>
+  <div class="controls">
+    <button id="undo">↶ Отменить ход</button><button id="hint">✦ Подсказка</button>
+    <button id="resign">Сдаться</button><button id="sound">🔊 Звук: выкл.</button>
+  </div>
+  <h2 style="margin-top:20px">История ходов</h2>
+  <div class="moves" id="moves"><div class="sub">Ходы появятся здесь</div></div>
+  <div class="thinking" id="thinking"></div>
+  <div class="note">Подсказка: нажми на фигуру, затем на клетку назначения. Можно также перетаскивать фигуры. Бот думает прямо в браузере.</div>
+</aside>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+<script>
+(() => {
+'use strict';
+const $=id=>document.getElementById(id);
+if(typeof Chess==='undefined'){ $('status').textContent='Не удалось загрузить шахматный модуль. Проверь подключение к интернету и обнови страницу.'; return; }
+let game=new Chess(), human='w', flipped=false, selected=null, legal=[], lastMove=null, history=[], busy=false, seconds=600, clocks={w:600,b:600}, timer=null, soundOn=false, hintMove=null;
+const symbols={wk:'♔',wq:'♕',wr:'♖',wb:'♗',wn:'♘',wp:'♙',bk:'♚',bq:'♛',br:'♜',bb:'♝',bn:'♞',bp:'♟'};
+const files='abcdefgh';
+function squareName(r,c){return files[c]+(8-r)}
+function coords(s){return [8-Number(s[1]),files.indexOf(s[0])]}
+function render(){
+ const board=$('board');board.innerHTML='';
+ for(let vr=0;vr<8;vr++)for(let vc=0;vc<8;vc++){
+  const r=flipped?7-vr:vr,c=flipped?7-vc:vc,sq=squareName(r,c),piece=game.get(sq),el=document.createElement('div');
+  el.className='square '+((r+c)%2?'dark':'light');el.dataset.square=sq;
+  if(selected===sq)el.classList.add('selected');
+  if(lastMove&&(lastMove.from===sq||lastMove.to===sq))el.classList.add('last');
+  if(legal.some(m=>m.to===sq))el.classList.add(piece?'capture':'legal');
+  if(hintMove&&(hintMove.from===sq||hintMove.to===sq))el.classList.add('selected');
+  if(piece){const p=document.createElement('span');p.className='piece '+(piece.color==='w'?'white':'black');p.textContent=symbols[piece.color+piece.type];el.appendChild(p)}
+  if((!flipped&&r===7)||(flipped&&r===0)){const x=document.createElement('span');x.className='coord file';x.textContent=files[c];el.appendChild(x)}
+  if((!flipped&&c===0)||(flipped&&c===7)){const x=document.createElement('span');x.className='coord rank';x.textContent=8-r;el.appendChild(x)}
+  el.addEventListener('click',()=>clickSquare(sq));
+  el.addEventListener('dragover',e=>e.preventDefault());
+  el.addEventListener('drop',e=>{e.preventDefault();const from=e.dataTransfer.getData('text/plain');if(from)tryMove(from,sq)});
+  if(piece&&piece.color===human&&!game.game_over()&&!busy){el.draggable=true;el.addEventListener('dragstart',e=>{e.dataTransfer.setData('text/plain',sq);selected=sq;legal=game.moves({square:sq,verbose:true});render()})}
+  board.appendChild(el);
+ }
+ renderMoves();updateStatus();updateClocks();
+}
+function clickSquare(sq){
+ if(busy||game.game_over()||game.turn()!==human)return;
+ const p=game.get(sq);
+ if(selected&&legal.some(m=>m.to===sq)){tryMove(selected,sq);return}
+ if(p&&p.color===human){selected=sq;legal=game.moves({square:sq,verbose:true});hintMove=null}
+ else{selected=null;legal=[]}
+ render();
+}
+function tryMove(from,to){
+ if(busy||game.game_over()||game.turn()!==human)return;
+ let move;
+ try{const piece=game.get(from);move=game.move({from,to,promotion:piece&&piece.type==='p'&&(to[1]==='8'||to[1]==='1')?'q':undefined})}catch(e){}
+ if(!move){selected=null;legal=[];render();return}
+ afterMove(move);
+}
+function afterMove(move){
+ history.push(move);lastMove={from:move.from,to:move.to};selected=null;legal=[];hintMove=null;playSound();
+ render();
+ if(!game.game_over()&&game.turn()!==human){busy=true;$('thinking').textContent='Компьютер думает…';setTimeout(()=>{const m=chooseBotMove();if(m){const played=game.move(m);if(played)history.push(played);lastMove={from:played.from,to:played.to};playSound()}busy=false;$('thinking').textContent='';render()},160)}
+}
+function evaluate(){
+ const vals={p:100,n:320,b:335,r:500,q:900,k:20000};let score=0;
+ for(let r=0;r<8;r++)for(let c=0;c<8;c++){const p=game.board()[r][c];if(!p)continue;let v=vals[p.type];const center=3.5-Math.abs(3.5-c)+3.5-Math.abs(3.5-r);if(p.type==='n'||p.type==='b')v+=center*5;if(p.type==='p')v+=(p.color==='w'?(6-r):(r-1))*5;score+=(p.color==='w'?v:-v)}
+ if(game.in_check())score+=(game.turn()==='w'?-25:25);
+ return score;
+}
+function minimax(depth,alpha,beta,maximizing){
+ if(depth===0||game.game_over()){
+  if(game.in_checkmate())return game.turn()==='w'?-100000-depth:100000+depth;
+  if(game.in_draw()||game.in_stalemate())return 0;
+  return evaluate();
+ }
+ const moves=game.moves({verbose:true});
+ moves.sort((a,b)=>(b.captured?1:0)-(a.captured?1:0));
+ if(maximizing){let best=-Infinity;for(const m of moves){game.move(m);best=Math.max(best,minimax(depth-1,alpha,beta,false));game.undo();alpha=Math.max(alpha,best);if(beta<=alpha)break}return best}
+ let best=Infinity;for(const m of moves){game.move(m);best=Math.min(best,minimax(depth-1,alpha,beta,true));game.undo();beta=Math.min(beta,best);if(beta<=alpha)break}return best;
+}
+function chooseBotMove(){
+ const depth=Number($('level').value);const moves=game.moves({verbose:true});if(!moves.length)return null;
+ let best=[],bestScore=game.turn()==='w'?-Infinity:Infinity;
+ for(const m of moves){game.move(m);const score=minimax(depth-1,-Infinity,Infinity,game.turn()==='w');game.undo();
+  if((game.turn()==='w'&&score>bestScore)||(game.turn()==='b'&&score<bestScore)){bestScore=score;best=[m]}else if(score===bestScore)best.push(m)
+ }
+ const pick=best[Math.floor(Math.random()*best.length)]||moves[0];
+ return {from:pick.from,to:pick.to,promotion:pick.promotion||'q'};
+}
+function renderMoves(){
+ const box=$('moves');if(!history.length){box.innerHTML='<div class="sub">Ходы появятся здесь</div>';return}
+ let out='';for(let i=0;i<history.length;i+=2){const a=history[i],b=history[i+1];out+=`<div class="move-row"><span class="move-no">${i/2+1}.</span><span>${a.san}</span><span>${b?b.san:''}</span></div>`}box.innerHTML=out;box.scrollTop=box.scrollHeight;
+}
+function updateStatus(){
+ let text='',small='';
+ if(game.in_checkmate()){text='Мат!';small=(game.turn()===human?'Ты проиграл.':'Ты победил!')}
+ else if(game.in_stalemate()){text='Пат';small='Ничья'}
+ else if(game.in_draw()){text='Ничья';small='Партия завершена'}
+ else if(game.in_check()){text='Шах!';small=game.turn()===human?'Тебе нужно защитить короля':'Король бота под шахом'}
+ else{text=busy?'Ход компьютера…':game.turn()===human?'Твой ход':'Ход компьютера';small=game.turn()===human?'Выбери фигуру и сделай ход':'Подожди ответный ход'}
+ $('status').innerHTML=text+'<small>'+small+'</small>';
+}
+function fmt(n){if(!Number.isFinite(n))return'∞';return Math.floor(n/60)+':'+String(n%60).padStart(2,'0')}
+function updateClocks(){$('whiteClock').textContent=fmt(clocks.w);$('blackClock').textContent=fmt(clocks.b);$('whiteClock').classList.toggle('active',game.turn()==='w'&&!game.game_over());$('blackClock').classList.toggle('active',game.turn()==='b'&&!game.game_over())}
+function startTimer(){clearInterval(timer);timer=setInterval(()=>{if(game.game_over()||Number($('time').value)===0||busy)return;const side=game.turn();clocks[side]--;updateClocks();if(clocks[side]<=0){clearInterval(timer);$('status').innerHTML=(side===human?'Время вышло — ты проиграл':'Время бота вышло — ты победил')+'<small>Партия завершена</small>'}},1000)}
+function newGame(){game.reset();human=$('color').value;flipped=human==='b';selected=null;legal=[];lastMove=null;history=[];busy=false;hintMove=null;seconds=Number($('time').value);clocks={w:seconds,b:seconds};$('topName').textContent=human==='w'?'Компьютер · чёрные':'Компьютер · белые';$('bottomName').textContent=human==='w'?'Ты · белые':'Ты · чёрные';render();startTimer();if(human==='b'){busy=true;$('thinking').textContent='Компьютер думает…';setTimeout(()=>{const m=chooseBotMove();if(m){const p=game.move(m);history.push(p);lastMove={from:p.from,to:p.to}}busy=false;$('thinking').textContent='';render()},250)}}
+$('newGame').onclick=newGame;$('flip').onclick=()=>{flipped=!flipped;render()};
+$('undo').onclick=()=>{if(busy||!history.length)return;game.undo();history.pop();if(history.length&&game.turn()!==human){game.undo();history.pop()}lastMove=history.length?{from:history[history.length-1].from,to:history[history.length-1].to}:null;selected=null;legal=[];render()};
+$('hint').onclick=()=>{if(busy||game.game_over()||game.turn()!==human)return;const moves=game.moves({verbose:true});if(!moves.length)return;let best=null,bestScore=human==='w'?-Infinity:Infinity;for(const m of moves){game.move(m);const s=minimax(1,-Infinity,Infinity,game.turn()==='w');game.undo();if(!best||(human==='w'?s>bestScore:s<bestScore)){best=m;bestScore=s}}hintMove=best;render();$('thinking').textContent=best?'Подсветка показывает пример хорошего хода.':''};
+$('resign').onclick=()=>{if(!game.game_over()){clearInterval(timer);$('status').innerHTML='Ты сдался<small>Партия завершена</small>';busy=true;render()}};
+$('sound').onclick=()=>{soundOn=!soundOn;$('sound').textContent=soundOn?'🔊 Звук: вкл.':'🔊 Звук: выкл.'};
+function playSound(){if(!soundOn)return;try{const ctx=new(window.AudioContext||window.webkitAudioContext)(),o=ctx.createOscillator(),g=ctx.createGain();o.connect(g);g.connect(ctx.destination);o.frequency.value=520;g.gain.value=.035;o.start();o.stop(ctx.currentTime+.055);o.onended=()=>ctx.close()}catch(e){}}
+$('color').onchange=newGame;$('time').onchange=newGame;
+newGame();
+})();
+</script>
+</body>
+</html>
